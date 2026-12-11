@@ -482,6 +482,11 @@ export class App {
       session.spectatingGameId = null;
     }
 
+    if (session.roomId) {
+      const room = this.rooms.get(session.roomId);
+      if (room && room.isWaiting()) this.closeRoom(room, '房主已离线');
+    }
+
     if (session.gameId) {
       const game = this.games.get(session.gameId);
       if (game && game.status === 'playing') {
@@ -831,6 +836,7 @@ export class App {
     switch (type) {
       case 'queue.join': {
         if (session.gameId || session.roomId) throw new AppError('INVALID_REQUEST', 409, '请先离开当前对局/房间');
+        if (session.spectatingGameId) this.leaveSpectate(session);
         if (session.queue) throw new AppError('QUEUE_ALREADY', 409);
         const requested = data.timeControlId || DEFAULT_TIME_CONTROL;
         const tc = getTimeControl(requested);
@@ -850,6 +856,7 @@ export class App {
 
       case 'room.create': {
         if (session.gameId || session.roomId) throw new AppError('INVALID_REQUEST', 409, '请先离开当前对局/房间');
+        if (session.spectatingGameId) this.leaveSpectate(session);
         if (session.queue) throw new AppError('QUEUE_ALREADY', 409, '请先取消匹配');
         const room = this.createRoom({
           name: data.name,
@@ -865,11 +872,14 @@ export class App {
 
       case 'room.join': {
         if (session.gameId || session.roomId) throw new AppError('INVALID_REQUEST', 409, '你已经在房间中');
+        if (session.spectatingGameId) this.leaveSpectate(session);
         if (session.queue) throw new AppError('QUEUE_ALREADY', 409, '请先取消匹配');
         const room = this.rooms.get(String(data.roomId || '').toUpperCase());
         if (!room) throw new AppError('ROOM_NOT_FOUND', 404);
         if (room.status !== 'waiting') throw new AppError('ROOM_STARTED', 409);
         if (room.seats.white) throw new AppError('ROOM_FULL', 409);
+        const hostId = room.seats.black?.sessionId;
+        if (!hostId || !this.isSessionOnline(hostId)) throw new AppError('ROOM_GONE', 409);
         const seat = this.makeSeat(session);
         room.seats.white = seat;
         session.roomId = room.id;
@@ -921,6 +931,7 @@ export class App {
 
       case 'practice.start': {
         if (session.gameId || session.roomId) throw new AppError('INVALID_REQUEST', 409, '请先离开当前对局/房间');
+        if (session.spectatingGameId) this.leaveSpectate(session);
         if (session.queue) throw new AppError('QUEUE_ALREADY', 409, '请先取消匹配');
         const color = data.color === 'white' ? 'white' : 'black';
         const difficulty = getDifficulty(data.difficulty).id;
@@ -962,6 +973,7 @@ export class App {
       case 'spectate.join': {
         if (session.gameId) throw new AppError('INVALID_REQUEST', 409, '对局中不能旁观');
         if (session.roomId) throw new AppError('INVALID_REQUEST', 409, '请在房间中等待或先退出房间');
+        if (session.queue) throw new AppError('INVALID_REQUEST', 409, '请先取消匹配');
         const game = this.games.get(String(data.gameId || ''));
         if (!game || game.status !== 'playing') throw new AppError('SPECTATE_NOT_FOUND', 404);
         if (session.spectatingGameId === game.id) throw new AppError('ALREADY_SPECTATING', 409);

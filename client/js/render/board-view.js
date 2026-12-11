@@ -1,5 +1,5 @@
 import { BLACK, BOARD_SIZE, EMPTY, WHITE } from '/shared/constants.js';
-import { coordLabel, index as cellIndex } from '/shared/rules.js';
+import { index as cellIndex } from '/shared/rules.js';
 import { getBoardSkin } from './skins.js';
 
 function easeOutCubic(t) {

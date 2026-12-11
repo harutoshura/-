@@ -1,6 +1,5 @@
 import {
   AI_DIFFICULTIES,
-  COLOR_LABEL,
   FORBIDDEN_LABEL,
   RESULT_REASON_LABEL,
   TIME_CONTROLS,
@@ -22,12 +21,25 @@ function fillSelect(select, items, { valueKey = 'id', labelKey = 'label' } = {})
   }
 }
 
+function fillTimeSelect(select) {
+  if (!select) return;
+  select.replaceChildren();
+  for (const item of TIME_CONTROLS) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = `${item.label} · ${item.short}`;
+    select.append(option);
+  }
+}
+
 function playerColorOf(game, color) {
   return game?.players?.[color] || null;
 }
 
-function clockText(clock, color) {
-  return clock.display(color);
+function colorLabel(color) {
+  if (color === 'black') return '黑棋';
+  if (color === 'white') return '白棋';
+  return '';
 }
 
 export class Views {
@@ -47,9 +59,9 @@ export class Views {
   }
 
   populate() {
-    fillSelect($('#quick-tc'), TIME_CONTROLS);
-    fillSelect($('#practice-tc'), TIME_CONTROLS);
-    fillSelect($('#room-tc'), TIME_CONTROLS);
+    fillTimeSelect($('#quick-tc'));
+    fillTimeSelect($('#practice-tc'));
+    fillTimeSelect($('#room-tc'));
     fillSelect($('#practice-difficulty'), AI_DIFFICULTIES);
     $('#quick-tc').value = 'standard';
     $('#practice-tc').value = 'standard';
@@ -423,6 +435,8 @@ export class Views {
     this.renderGameOver(state, game, myColor, spectator);
     this.renderConnectionOverlay(state, game);
     this.renderClocks(state, game, topColor, bottomColor);
+    const chatInput = $('#game-chat-input');
+    if (chatInput) chatInput.placeholder = spectator ? '和其他棋友聊聊…' : '和对手聊聊…';
   }
 
   renderPlayerBar({ prefix, color, player, active, spectator, isMe = false }) {
@@ -468,11 +482,13 @@ export class Views {
       }
     } else {
       indicator.classList.add('thinking');
-      message = `${COLOR_LABEL[game.turn] || ''}行棋中`;
+      message = `${colorLabel(game.turn)}行棋中`;
     }
     setText(text, message);
     if (game.status !== 'playing') {
       setText(hint, '复盘可查看完整对局');
+    } else if (state.negotiation) {
+      setText(hint, state.negotiation.mode === 'incoming' ? '请在棋盘中央回应协商请求' : '等待对手回应协商请求');
     } else if (!myColor) {
       setText(hint, '观战模式 · 棋盘只读 · 可以在聊天区讨论');
     } else if (game.ai?.[myColor]?.enabled) {
@@ -530,7 +546,8 @@ export class Views {
 
   renderChat(container, messages, selfNickname, key = '') {
     if (!container) return;
-    const countKey = `${key}:${messages.length}`;
+    const last = messages[messages.length - 1];
+    const countKey = `${key}:${messages.length}:${last?.id || ''}`;
     if (container.dataset.count === countKey) return;
     container.dataset.count = countKey;
     container.replaceChildren();
@@ -549,7 +566,7 @@ export class Views {
         { className: 'chat-meta' },
         el('span', { className: 'chat-author', text: message.nickname }),
         message.role === 'spectator' ? el('span', { className: 'chat-badge', text: '观战' }) : null,
-        message.color ? el('span', { className: 'chat-badge', text: COLOR_LABEL[message.color] }) : null,
+        message.color ? el('span', { className: 'chat-badge', text: colorLabel(message.color) }) : null,
       );
       fragment.append(
         el(
@@ -674,8 +691,9 @@ export class Views {
     $('#replay-slider').value = String(replay.cursor);
     $('#replay-play').textContent = replay.playing ? '暂停' : '播放';
     const list = $('#replay-move-list');
-    if (Number(list.dataset.count) !== replay.total) {
-      list.dataset.count = String(replay.total);
+    const listKey = `${record.gameId || 'record'}:${replay.total}`;
+    if (list.dataset.count !== listKey) {
+      list.dataset.count = listKey;
       list.replaceChildren();
       for (const move of record.moves || []) {
         const li = el(

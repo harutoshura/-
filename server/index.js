@@ -245,13 +245,14 @@ server.on('error', (error) => {
 });
 
 server.listen(PORT, HOST, () => {
+  const actualPort = server.address()?.port || PORT;
   console.log(`\n  五子棋 L3 服务已启动  v${SERVER_VERSION}`);
-  console.log(`  Local:   http://localhost:${PORT}`);
+  console.log(`  Local:   http://localhost:${actualPort}`);
   const interfaces = os.networkInterfaces();
   for (const entries of Object.values(interfaces)) {
     for (const entry of entries || []) {
       if (entry.family === 'IPv4' && !entry.internal) {
-        console.log(`  Network: http://${entry.address}:${PORT}`);
+        console.log(`  Network: http://${entry.address}:${actualPort}`);
       }
     }
   }

@@ -79,6 +79,7 @@ const handlers = {
   refreshGames,
   goLobby,
   goSpectate,
+  spectate: spectateGame,
   openNickname,
   saveNickname: saveNicknameFromDrawer,
   toggleSound,
@@ -126,6 +127,7 @@ window.__gomoku = { store, api, board, clock, boardView, replay, replayView, tra
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && store.get().ready && store.get().connection !== 'online') transport.forceReconnect();
 });
+document.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
 $('#btn-boot-retry')?.addEventListener('click', () => boot());
 
@@ -363,7 +365,9 @@ function handleRoomClosed(data) {
 function handleGameStart(data) {
   const game = data?.game;
   if (!game) return;
-  const room = data.room || store.get().room;
+  const current = store.get();
+  const isNewGame = !current.game || current.game.id !== game.id;
+  const room = data.room || current.room;
   store.set({
     game,
     room,
@@ -378,9 +382,11 @@ function handleGameStart(data) {
   syncGameToBoard(game);
   views.switchTab('moves');
   views.render();
-  sfx.notify();
-  if (game.myColor) toasts.success(game.myColor === 'black' ? '对局开始，你执黑先行' : '对局开始，你执白后行');
-  else toasts.info('已进入观战');
+  if (isNewGame) {
+    sfx.notify();
+    if (game.myColor) toasts.success(game.myColor === 'black' ? '对局开始，你执黑先行' : '对局开始，你执白后行');
+    else toasts.info('已进入观战');
+  }
 }
 
 function handleGameState(data) {
@@ -758,6 +764,18 @@ async function goSpectate() {
   store.set({ view: 'lobby' });
   views.render();
   setTimeout(() => $('#spectate-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+}
+
+async function spectateGame(gameId) {
+  if (!gameId) return;
+  try {
+    await api.command('spectate.join', { gameId });
+    setTimeout(() => {
+      if (!store.get().spectating) refreshState();
+    }, 700);
+  } catch (error) {
+    handleError(error);
+  }
 }
 
 async function openNickname() {

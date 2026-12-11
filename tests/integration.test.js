@@ -277,6 +277,44 @@ test('validation rejects wrong turn and occupied cells', { concurrency: false },
   assert.equal(out.body.error.code, 'OUT_OF_BOARD');
 });
 
+test('leaving an ended room keeps the opponent result and blocks rematch', { concurrency: false }, async () => {
+  const { black, white } = await newGame('blitz');
+  await black.cmd('game.resign');
+  const ended = await waitFor(async () => {
+    const state = await white.state();
+    return state.game?.status === 'ended' ? state : null;
+  });
+  assert.ok(ended);
+
+  await black.cmd('room.leave');
+  const blackAfter = await black.state();
+  assert.equal(blackAfter.room, null);
+  assert.equal(blackAfter.game, null);
+
+  const whiteAfter = await white.state();
+  assert.equal(whiteAfter.game.status, 'ended');
+  assert.equal(whiteAfter.game.result.reason, 'resign');
+  assert.equal(whiteAfter.room.players.black, null);
+
+  const rematch = await white.cmdError('negotiate.request', { kind: 'rematch' });
+  assert.equal(rematch.status, 409);
+  assert.equal(rematch.body.error.code, 'PEER_OFFLINE');
+
+  await white.cmd('room.leave');
+  const whiteDone = await white.state();
+  assert.equal(whiteDone.room, null);
+  assert.equal(whiteDone.game, null);
+});
+
+test('player rename is reflected in session and game snapshot', { concurrency: false }, async () => {
+  const { black, white } = await newGame('blitz');
+  await black.cmd('player.rename', { nickname: '新名字' });
+  const blackState = await black.state();
+  assert.equal(blackState.session.nickname, '新名字');
+  const whiteState = await white.state();
+  assert.equal(whiteState.game.players[blackState.game.myColor].nickname, '新名字');
+});
+
 after(async () => {
   app.stop();
   server.closeAllConnections?.();
