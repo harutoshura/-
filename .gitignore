@@ -1,0 +1,22 @@
+# dependencies / tooling
+node_modules/
+.vscode/
+.idea/
+
+# runtime state
+data/
+logs/
+tmp/
+*.log
+.env
+
+# OS
+Thumbs.db
+.DS_Store
+
+# agent probe
+.write-probe
+
+# temporary visual artifacts
+screenshots/tmp/
+test-results/
