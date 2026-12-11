@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100d" />
+    <title>连珠 · 五子棋 L3</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+  </head>
+  <body data-skin="wood">
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="连珠首页">
+          <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="15" cy="15" r="7" fill="#171412" stroke="#d9a05b" stroke-width="1.5" />
+            <circle cx="29" cy="29" r="7" fill="#f3e7d3" stroke="#8b6b46" stroke-width="1.5" />
+            <path d="M8 36 L36 8" stroke="#c34a33" stroke-width="1.2" opacity=".7" />
+          </svg>
+          <span class="brand-copy">
+            <strong>连珠</strong>
+            <small>GOMOKU · L3</small>
+          </span>
+        </a>
+
+        <div class="topbar-center">
+          <span class="stat-chip" id="online-count">0 人在线</span>
+          <span class="stat-chip ghost" id="queue-count">匹配 0</span>
+        </div>
+
+        <nav class="topbar-actions" aria-label="主导航">
+          <button class="nav-btn" id="nav-lobby" type="button">大厅</button>
+          <button class="nav-btn" id="nav-spectate" type="button">观战</button>
+          <span class="conn-pill" id="conn-pill" data-state="connecting"><i></i><span id="conn-text">连接中</span></span>
+          <button class="icon-btn" id="btn-sound" type="button" title="音效" aria-label="音效">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button class="icon-btn" id="btn-settings" type="button" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19 12a7.6 7.6 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7.8 7.8 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.6a7.8 7.8 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7.6 7.6 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7.8 7.8 0 0 0 2 1.2l.4 2.6h4.4l.4-2.6a7.8 7.8 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="nickname-btn" id="btn-nickname" type="button"><span id="nickname-text">棋友</span></button>
+        </nav>
+      </header>
+
+      <main class="main">
+        <!-- ================= LOBBY ================= -->
+        <section class="view lobby-view" id="view-lobby">
+          <div class="hero">
+            <div class="hero-copy">
+              <p class="eyebrow">五子连珠 · 在线棋馆</p>
+              <h1>一子落定<br /><em>乾坤</em></h1>
+              <p class="hero-desc">纯 HTTP 实时对弈，支持房间、聊天、旁观、专业计时与复盘。也可以随时让 AI 接管你的棋局。</p>
+              <div class="hero-stats">
+                <div><strong id="hero-online">0</strong><span>在线棋友</span></div>
+                <div><strong id="hero-games">0</strong><span>进行中对局</span></div>
+                <div><strong>15×15</strong><span>标准棋盘</span></div>
+              </div>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+              <div class="art-board">
+                <span class="art-stone black s1"></span>
+                <span class="art-stone white s2"></span>
+                <span class="art-stone black s3"></span>
+                <span class="art-stone white s4"></span>
+                <span class="art-stone black s5"></span>
+                <span class="art-line"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lobby-grid">
+            <article class="card action-card quick-card">
+              <div class="card-head">
+                <span class="card-icon">⚡</span>
+                <div><h2>快速匹配</h2><p>和在线棋友随机开局，黑白随机。</p></div>
+              </div>
+              <div class="inline-form">
+                <label class="field">
+                  <span>时间规则</span>
+                  <select id="quick-tc"></select>
+                </label>
+                <button class="btn primary" id="btn-quick" type="button">开始匹配</button>
+              </div>
+              <div class="queue-state hidden" id="queue-state">
+                <span class="spinner small"></span>
+                <span id="queue-text">正在寻找对手…</span>
+                <button class="btn tiny ghost" id="btn-cancel-queue" type="button">取消</button>
+              </div>
+            </article>
+
+            <article class="card action-card practice-card">
+              <div class="card-head">
+                <span class="card-icon">♟</span>
+                <div><h2>人机练习</h2><p>三档 AI 陪练，随时开局，自动复盘。</p></div>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>执子</span>
+                  <select id="practice-color">
+                    <option value="black">执黑先行</option>
+                    <option value="white">执白后行</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>难度</span>
+                  <select id="practice-difficulty"></select>
+                </label>
+                <label class="field">
+                  <span>时间</span>
+                  <select id="practice-tc"></select>
+                </label>
+              </div>
+              <button class="btn primary" id="btn-practice" type="button">开始人机练习</button>
+            </article>
+
+            <article class="card action-card create-card">
+              <div class="card-head">
+                <span class="card-icon">⌂</span>
+                <div><h2>创建房间</h2><p>生成邀请链接，等朋友进来自动开局。</p></div>
+              </div>
+              <label class="field">
+                <span>房间名</span>
+                <input id="room-name" type="text" maxlength="24" placeholder="例如：周五夜棋局" autocomplete="off" />
+              </label>
+              <div class="inline-form">
+                <label class="field">
+                  <span>时间规则</span>
+                  <select id="room-tc"></select>
+                </label>
+                <button class="btn primary" id="btn-create-room" type="button">创建</button>
+              </div>
+            </article>
+
+            <article class="card list-card rooms-card">
+              <div class="card-head">
+                <div><h2>等待中的房间</h2><p>加入一个房间，或直接用邀请链接。</p></div>
+                <button class="btn tiny ghost" id="btn-refresh-rooms" type="button">刷新</button>
+              </div>
+              <ul class="room-list" id="room-list"></ul>
+              <p class="empty-hint" id="room-empty">还没有等待中的房间，创建一个吧。</p>
+            </article>
+
+            <article class="card list-card watch-card">
+              <div class="card-head">
+                <div><h2>正在直播</h2><p>旁观进行中的对局，围观高手过招。</p></div>
+                <button class="btn tiny ghost" id="btn-refresh-games" type="button">刷新</button>
+              </div>
+              <ul class="watch-list" id="spectate-list"></ul>
+              <p class="empty-hint" id="spectate-empty">暂时没有进行中的公开对局。</p>
+            </article>
+
+            <article class="card list-card recent-card">
+              <div class="card-head">
+                <div><h2>最近棋谱</h2><p>上一局会保存在本机，可随时复盘。</p></div>
+              </div>
+              <div class="recent-record" id="recent-record">
+                <p class="empty-hint">还没有棋谱。下完一局后会自动保存。</p>
+              </div>
+            </article>
+          </div>
+
+          <footer class="lobby-footer">
+            <span>HTTP + SSE 实时传输</span>
+            <span>零依赖 · 无构建 · Canvas 棋盘</span>
+            <span id="server-version">服务端加载中</span>
+          </footer>
+        </section>
+
+        <!-- ================= ROOM ================= -->
+        <section class="view room-view hidden" id="view-room">
+          <div class="room-wrap">
+            <div class="card room-main">
+              <div class="room-title-row">
+                <div>
+                  <p class="eyebrow">私人房间</p>
+                  <h1 id="room-display-name">房间</h1>
+                </div>
+                <div class="room-code-box">
+                  <span>房间号</span>
+                  <strong id="room-code">------</strong>
+                  <button class="btn tiny ghost" id="btn-copy-room" type="button">复制邀请</button>
+                </div>
+              </div>
+              <div class="room-seat-grid">
+                <div class="room-seat" id="room-seat-black">
+                  <span class="stone-dot black"></span>
+                  <div><small>黑棋 · 房主</small><strong id="room-black-name">等待中</strong></div>
+                </div>
+                <div class="room-seat" id="room-seat-white">
+                  <span class="stone-dot white"></span>
+                  <div><small>白棋</small><strong id="room-white-name">等待对手…</strong></div>
+                </div>
+              </div>
+              <div class="room-meta">
+                <span>时间规则：<strong id="room-tc-label">—</strong></span>
+                <span class="status-dot" id="room-status">等待对手加入</span>
+              </div>
+              <div class="waiting-strip" id="room-waiting">
+                <span class="spinner small"></span>
+                <span>把邀请链接发给朋友，第二人加入后自动开局</span>
+              </div>
+              <div class="room-actions">
+                <button class="btn ghost" id="btn-room-leave" type="button">退出房间</button>
+              </div>
+            </div>
+
+            <div class="card room-chat-card">
+              <div class="card-head"><div><h2>房间聊天</h2><p>开局后这里会变成对局聊天。</p></div></div>
+              <div class="chat-list" id="room-chat-list"></div>
+              <form class="chat-form" id="room-chat-form">
+                <input id="room-chat-input" type="text" maxlength="200" placeholder="说点什么…" autocomplete="off" />
+                <button class="btn primary small" type="submit">发送</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= GAME ================= -->
+        <section class="view game-view hidden" id="view-game">
+          <div class="game-layout">
+            <div class="board-column">
+              <div class="player-bar opponent" id="opponent-bar">
+                <div class="avatar" id="opponent-avatar">白</div>
+                <div class="player-meta">
+                  <div class="player-name-row">
+                    <strong id="opponent-name">对手</strong>
+                    <span class="tag hidden" id="opponent-ai-badge">AI 托管</span>
+                    <span class="tag spectator-tag hidden" id="opponent-spectator-tag">观战</span>
+                  </div>
+                  <span class="player-sub" id="opponent-sub">等待开局</span>
+                </div>
+                <div class="clock-box" id="opponent-clock-box">
+                  <strong id="opponent-clock">05:00</strong>
+                  <small id="opponent-clock-detail">主时</small>
+                </div>
+              </div>
+
+              <div class="board-shell" id="board-shell">
+                <canvas id="game-canvas" aria-label="五子棋棋盘"></canvas>
+
+                <div class="board-overlay hidden" id="negotiation-banner">
+                  <div class="banner-card">
+                    <strong id="negotiation-title">对手请求悔棋</strong>
+                    <span id="negotiation-text">15 秒内回应</span>
+                    <div class="banner-actions">
+                      <button class="btn small primary" id="btn-negotiation-accept" type="button">同意</button>
+                      <button class="btn small ghost" id="btn-negotiation-reject" type="button">拒绝</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="board-overlay hidden" id="game-over">
+                  <div class="result-card">
+                    <span class="result-kicker" id="game-over-kicker">对局结束</span>
+                    <h2 id="game-over-title">你赢了</h2>
+                    <p id="game-over-reason">五连</p>
+                    <div class="result-actions">
+                      <button class="btn primary" id="btn-rematch" type="button">再来一局</button>
+                      <button class="btn ghost" id="btn-replay" type="button">复盘</button>
+                      <button class="btn ghost" id="btn-game-lobby" type="button">返回大厅</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="board-overlay hidden" id="reconnect-overlay">
+                  <div class="reconnect-card">
+                    <span class="spinner"></span>
+                    <h3>正在重连</h3>
+                    <p id="reconnect-text">网络中断，正在尝试恢复对局…</p>
+                    <strong id="reconnect-countdown">--</strong>
+                    <button class="btn tiny ghost" id="btn-reconnect-now" type="button">立即重试</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="player-bar me" id="my-bar">
+                <div class="avatar" id="my-avatar">黑</div>
+                <div class="player-meta">
+                  <div class="player-name-row">
+                    <strong id="my-name">我</strong>
+                    <span class="tag accent hidden" id="my-ai-badge">AI 托管中</span>
+                  </div>
+                  <span class="player-sub" id="my-sub">等待开局</span>
+                </div>
+                <div class="clock-box" id="my-clock-box">
+                  <strong id="my-clock">05:00</strong>
+                  <small id="my-clock-detail">主时</small>
+                </div>
+              </div>
+
+              <div class="game-status-row">
+                <span class="turn-indicator" id="turn-indicator"><i></i><span id="game-status-text">等待开局</span></span>
+                <span class="spectator-count" id="spectator-count">0 人旁观</span>
+              </div>
+
+              <div class="game-controls" id="game-controls">
+                <button class="btn ghost small" id="btn-undo" type="button">悔棋</button>
+                <button class="btn ghost small" id="btn-draw" type="button">求和</button>
+                <button class="btn ghost small" id="btn-assist" type="button">AI 托管</button>
+                <button class="btn ghost small" id="btn-resign" type="button">认输</button>
+                <button class="btn ghost small hidden" id="btn-exit-spectate" type="button">退出观战</button>
+                <button class="btn ghost small" id="btn-game-settings" type="button">设置</button>
+              </div>
+              <p class="control-hint" id="control-hint">点击交叉点落子</p>
+            </div>
+
+            <aside class="side-panel">
+              <div class="side-tabs" role="tablist">
+                <button class="side-tab active" id="tab-moves" type="button" role="tab">棋谱 <span id="move-count">0</span></button>
+                <button class="side-tab" id="tab-chat" type="button" role="tab">聊天 <span id="chat-count">0</span></button>
+              </div>
+
+              <div class="side-body" id="panel-moves">
+                <div class="moves-head">
+                  <span>手数</span><span>黑 / 白</span><span>用时</span>
+                </div>
+                <ol class="move-list" id="move-list"></ol>
+                <div class="side-note" id="moves-note">开局后这里会实时记录每一手。</div>
+              </div>
+
+              <div class="side-body hidden" id="panel-chat">
+                <div class="chat-list game-chat" id="game-chat-list"></div>
+                <form class="chat-form" id="game-chat-form">
+                  <input id="game-chat-input" type="text" maxlength="200" placeholder="和对手聊聊…" autocomplete="off" />
+                  <button class="btn primary small" type="submit">发送</button>
+                </form>
+              </div>
+
+              <div class="side-mini" id="side-mini">
+                <div><span>对局</span><strong id="side-game-id">—</strong></div>
+                <div><span>传输</span><strong id="side-transport">HTTP</strong></div>
+                <div><span>规则</span><strong>连珠禁手</strong></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ================= REPLAY ================= -->
+        <section class="view replay-view hidden" id="view-replay">
+          <div class="replay-layout">
+            <div class="board-column">
+              <div class="replay-head">
+                <div><p class="eyebrow">棋谱复盘</p><h1 id="replay-title">对局复盘</h1></div>
+                <div class="replay-result" id="replay-result">—</div>
+              </div>
+              <div class="board-shell replay-shell">
+                <canvas id="replay-canvas" aria-label="复盘棋盘"></canvas>
+              </div>
+              <div class="replay-controls">
+                <button class="icon-btn" id="replay-first" type="button" title="开局">⏮</button>
+                <button class="icon-btn" id="replay-prev" type="button" title="上一步">◀</button>
+                <button class="btn primary small" id="replay-play" type="button">播放</button>
+                <button class="icon-btn" id="replay-next" type="button" title="下一步">▶</button>
+                <button class="icon-btn" id="replay-last" type="button" title="终局">⏭</button>
+                <input class="replay-range" id="replay-slider" type="range" min="0" max="1" value="0" />
+                <span class="replay-step" id="replay-step">0 / 0</span>
+                <select id="replay-speed" class="mini-select">
+                  <option value="1200">0.8×</option>
+                  <option value="800" selected>1×</option>
+                  <option value="450">1.8×</option>
+                  <option value="200">4×</option>
+                </select>
+              </div>
+            </div>
+            <aside class="side-panel replay-side">
+              <div class="side-head"><h2>手数</h2><button class="btn tiny ghost" id="replay-close" type="button">返回</button></div>
+              <ol class="move-list replay-move-list" id="replay-move-list"></ol>
+              <div class="replay-actions">
+                <button class="btn ghost small" id="replay-export-json" type="button">导出 JSON</button>
+                <button class="btn ghost small" id="replay-export-sgf" type="button">导出 SGF</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <div class="toast-stack" id="toasts" aria-live="polite"></div>
+
+      <aside class="settings-drawer hidden" id="settings-drawer" aria-label="设置">
+        <div class="drawer-head">
+          <div><p class="eyebrow">偏好设置</p><h2>棋馆设置</h2></div>
+          <button class="icon-btn" id="btn-settings-close" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="drawer-body">
+          <section class="setting-group">
+            <h3>棋手</h3>
+            <label class="field"><span>昵称</span><input id="setting-nickname" maxlength="24" type="text" /></label>
+            <button class="btn small ghost" id="btn-save-nickname" type="button">保存昵称</button>
+          </section>
+          <section class="setting-group">
+            <h3>外观</h3>
+            <label class="field"><span>棋盘皮肤</span>
+              <select id="setting-skin">
+                <option value="wood">檀木</option>
+                <option value="paper">素白</option>
+                <option value="ink">墨玉</option>
+              </select>
+            </label>
+            <label class="check"><input id="setting-coords" type="checkbox" /> 显示坐标</label>
+            <label class="check"><input id="setting-move-numbers" type="checkbox" /> 显示手数</label>
+            <label class="check"><input id="setting-animations" type="checkbox" /> 落子动画</label>
+            <label class="check"><input id="setting-forbidden" type="checkbox" /> 显示禁手点</label>
+          </section>
+          <section class="setting-group">
+            <h3>声音</h3>
+            <label class="check"><input id="setting-sound" type="checkbox" /> 开启音效</label>
+            <label class="field range-field"><span>音量</span><input id="setting-volume" type="range" min="0" max="1" step="0.05" /></label>
+          </section>
+          <section class="setting-group">
+            <h3>诊断</h3>
+            <label class="check"><input id="setting-debug" type="checkbox" /> 显示协议日志</label>
+            <pre class="debug-log hidden" id="debug-log"></pre>
+            <div class="drawer-actions">
+              <button class="btn tiny ghost" id="btn-simulate-drop" type="button">模拟断线</button>
+              <button class="btn tiny ghost" id="btn-force-reconnect" type="button">立即重连</button>
+            </div>
+            <p class="server-info" id="server-info">服务器：—</p>
+          </section>
+        </div>
+      </aside>
+
+      <div class="boot-overlay" id="boot-overlay">
+        <div class="boot-card">
+          <div class="boot-mark">连</div>
+          <h1>连珠棋馆</h1>
+          <p id="boot-text">正在连接服务器…</p>
+          <span class="spinner"></span>
+          <button class="btn primary hidden" id="btn-boot-retry" type="button">重试连接</button>
+        </div>
+      </div>
+
+      <div class="modal-root hidden" id="modal-root"></div>
+    </div>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

@@ -123,6 +123,7 @@ export const ERROR_MESSAGES = Object.freeze({
   ROOM_FULL: '房间已满',
   ROOM_STARTED: '对局已经开始，可以旁观',
   ROOM_GONE: '房间已解散',
+  GAME_IN_PROGRESS: '对局进行中，请先认输或等待结束',
   QUEUE_ALREADY: '已经在匹配队列中',
   NOT_IN_QUEUE: '不在匹配队列中',
   CHAT_TOO_LONG: `聊天不能超过 ${CHAT_MAX_LENGTH} 字`,
