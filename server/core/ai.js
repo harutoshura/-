@@ -1,53 +1,92 @@
-// Server-side Gomoku AI used for practice games and online "AI takeover".
-// It is intentionally dependency-free and bounded in time so one move cannot
-// stall the HTTP server. Strength is heuristic + shallow search, not a solver.
+// Server-side Gomoku AI for practice games and online AI takeover.
+//
+// Strength strategy:
+//   1. immediate win
+//   2. block opponent immediate win
+//   3. create an open four / double-four (unanswerable)
+//   4. block opponent's open-four-creating move (i.e. an existing open three)
+//   5. alpha-beta search with a pattern-based evaluation
+//
+// All moves are still validated by the authoritative game engine. This module
+// never keeps a move that is forbidden for Black.
 
 import { BLACK, BOARD_SIZE, EMPTY, WHITE, otherColor } from '../../shared/constants.js';
 import { analyzePlacement, findWinAt, index, inBounds } from '../../shared/rules.js';
 
-const WIN_SCORE = 1_000_000_000;
+const DIRECTIONS = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [1, -1],
+];
+
+const WIN_SCORE = 1_000_000_000_000;
 const NEG_INF = -Infinity;
 const POS_INF = Infinity;
 
-const POINT_TABLE = [0, 2, 24, 900, 90_000, 10_000_000];
-const BOARD_TABLE = [0, 1, 18, 700, 70_000, 8_000_000];
-
-const OPEN_PATTERNS = [
-  ['011110', 900_000],
-  ['01110', 45_000],
-  ['11011', 75_000],
-  ['10111', 75_000],
-  ['11101', 75_000],
-  ['011010', 35_000],
-  ['010110', 35_000],
-  ['001110', 8_000],
-  ['011100', 8_000],
-  ['01010', 400],
+// Higher = more dangerous. Values are intentionally far below WIN_SCORE.
+const PATTERN_SCORES = [
+  ['11111', 100_000_000],
+  ['011110', 12_000_000],
+  ['011112', 1_200_000],
+  ['211110', 1_200_000],
+  ['11110', 900_000],
+  ['01111', 900_000],
+  ['11011', 900_000],
+  ['10111', 900_000],
+  ['11101', 900_000],
+  ['01110', 120_000],
+  ['011010', 90_000],
+  ['010110', 90_000],
+  ['001110', 18_000],
+  ['011100', 18_000],
+  ['001100', 2_000],
+  ['011000', 2_000],
+  ['000110', 2_000],
+  ['01010', 1_000],
 ];
 
-function cellChar(board, x, y, color) {
-  if (!inBounds(x, y)) return '3';
-  const value = board[index(x, y)];
-  if (value === EMPTY) return '0';
-  return value === color ? '1' : '2';
+const LINES = buildLines();
+
+function normalizeColor(color) {
+  if (color === BLACK || color === 'black') return BLACK;
+  if (color === WHITE || color === 'white') return WHITE;
+  return EMPTY;
 }
 
-function lineString(board, x, y, dx, dy, color, radius = 4) {
+function buildLines() {
+  const lines = [];
+  for (const [dx, dy] of DIRECTIONS) {
+    for (let y = 0; y < BOARD_SIZE; y += 1) {
+      for (let x = 0; x < BOARD_SIZE; x += 1) {
+        if (inBounds(x - dx, y - dy)) continue;
+        const cells = [];
+        let cx = x;
+        let cy = y;
+        while (inBounds(cx, cy)) {
+          cells.push(index(cx, cy));
+          cx += dx;
+          cy += dy;
+        }
+        if (cells.length >= 5) lines.push(cells);
+      }
+    }
+  }
+  return lines;
+}
+
+function lineText(board, line, color) {
   let text = '';
-  for (let d = -radius; d <= radius; d += 1) text += cellChar(board, x + d * dx, y + d * dy, color);
+  for (const i of line) {
+    const value = board[i];
+    text += value === EMPTY ? '0' : value === color ? '1' : '2';
+  }
   return text;
 }
 
-function scoreLineString(text) {
+function scoreText(text) {
   let score = 0;
-  for (let i = 0; i <= text.length - 5; i += 1) {
-    const window = text.slice(i, i + 5);
-    if (window.includes('2') || window.includes('3')) continue;
-    let own = 0;
-    for (const ch of window) if (ch === '1') own += 1;
-    score += POINT_TABLE[own];
-  }
-  for (const [pattern, value] of OPEN_PATTERNS) {
+  for (const [pattern, value] of PATTERN_SCORES) {
     let from = 0;
     while (from <= text.length - pattern.length) {
       const at = text.indexOf(pattern, from);
@@ -59,57 +98,87 @@ function scoreLineString(text) {
   return score;
 }
 
-/**
- * Score the point as if `color` played there (the stone is temporarily placed).
- * Higher is better for `color`.
- */
-export function pointScore(board, x, y, color) {
-  if (!inBounds(x, y) || board[index(x, y)] !== EMPTY) return -Infinity;
-  const i = index(x, y);
-  const opp = otherColor(color);
-  let own = 0;
-  let defensive = 0;
+function lineString(board, x, y, dx, dy, color, radius = 4) {
+  let text = '';
+  for (let d = -radius; d <= radius; d += 1) {
+    const nx = x + d * dx;
+    const ny = y + d * dy;
+    if (!inBounds(nx, ny)) {
+      text += '3';
+      continue;
+    }
+    const value = board[index(nx, ny)];
+    text += value === EMPTY ? '0' : value === color ? '1' : '2';
+  }
+  return text;
+}
 
-  if (color === BLACK) {
-    const analysis = analyzePlacement(board, x, y, BLACK);
-    if (!analysis.ok || analysis.forbidden) return -Infinity;
-    if (analysis.win) own += WIN_SCORE;
+function isLegal(board, x, y, color) {
+  if (!inBounds(x, y) || board[index(x, y)] !== EMPTY) return false;
+  if (color !== BLACK) return true;
+  const analysis = analyzePlacement(board, x, y, BLACK);
+  return analysis.ok && !analysis.forbidden;
+}
+
+/**
+ * Empty points q on the lines through a just-played stone p that would make an
+ * exact five containing p. The board must already contain the stone at p.
+ */
+function countWinningPointsThrough(board, px, py, color) {
+  const seen = new Set();
+  const perDir = [0, 0, 0, 0];
+  let total = 0;
+
+  for (let d = 0; d < DIRECTIONS.length; d += 1) {
+    const [dx, dy] = DIRECTIONS[d];
+    for (let offset = -4; offset <= 4; offset += 1) {
+      if (offset === 0) continue;
+      const qx = px + offset * dx;
+      const qy = py + offset * dy;
+      if (!inBounds(qx, qy)) continue;
+      const qi = index(qx, qy);
+      if (board[qi] !== EMPTY) continue;
+
+      board[qi] = color;
+      const line = findWinAt(board, qx, qy, color);
+      board[qi] = EMPTY;
+
+      if (!line || !line.some((cell) => cell.x === px && cell.y === py)) continue;
+      if (seen.has(qi)) continue;
+      seen.add(qi);
+      perDir[d] += 1;
+      total += 1;
+    }
   }
 
+  return { total, perDir };
+}
+
+/**
+ * What a hypothetical move at (x,y) would create for `color`.
+ * `openFour` means at least two winning replies (a real open four or a
+ * double-four), which is effectively a forced win.
+ */
+function moveThreat(board, x, y, color) {
+  if (!inBounds(x, y) || board[index(x, y)] !== EMPTY) return null;
+  const analysis = analyzePlacement(board, x, y, color);
+  if (!analysis.ok || analysis.forbidden) return null;
+  if (analysis.win) return { win: true, four: true, openFour: false, total: 0, perDir: [0, 0, 0, 0] };
+
+  const i = index(x, y);
   board[i] = color;
   try {
-    for (let d = 0; d < 4; d += 1) {
-      const [dx, dy] = d === 0 ? [1, 0] : d === 1 ? [0, 1] : d === 2 ? [1, 1] : [1, -1];
-      own += scoreLineString(lineString(board, x, y, dx, dy, color));
-    }
-    if (color === WHITE && findWinAt(board, x, y, WHITE)) own += WIN_SCORE;
+    const points = countWinningPointsThrough(board, x, y, color);
+    return {
+      win: false,
+      four: points.total > 0,
+      openFour: points.total >= 2,
+      total: points.total,
+      perDir: points.perDir,
+    };
   } finally {
     board[i] = EMPTY;
   }
-
-  // What would the opponent gain if they took this point?
-  let opponentCanPlay = true;
-  if (opp === BLACK) {
-    const analysis = analyzePlacement(board, x, y, BLACK);
-    if (!analysis.ok || analysis.forbidden) opponentCanPlay = false;
-    if (analysis.ok && analysis.win) defensive += WIN_SCORE;
-  }
-
-  if (opponentCanPlay) {
-    board[i] = opp;
-    try {
-      for (let d = 0; d < 4; d += 1) {
-        const [dx, dy] = d === 0 ? [1, 0] : d === 1 ? [0, 1] : d === 2 ? [1, 1] : [1, -1];
-        defensive += scoreLineString(lineString(board, x, y, dx, dy, opp));
-      }
-      if (opp === WHITE && findWinAt(board, x, y, WHITE)) defensive += WIN_SCORE;
-    } finally {
-      board[i] = EMPTY;
-    }
-  }
-
-  const center = 14 - (Math.abs(x - 7) + Math.abs(y - 7));
-  return own * 1.05 + defensive * 1.1 + center * 2;
 }
 
 function neighborhood(board) {
@@ -138,70 +207,142 @@ function neighborhood(board) {
   return cells;
 }
 
-function isLegal(board, x, y, color) {
-  if (!inBounds(x, y) || board[index(x, y)] !== EMPTY) return false;
-  if (color !== BLACK) return true;
-  const analysis = analyzePlacement(board, x, y, BLACK);
-  return analysis.ok && !analysis.forbidden;
-}
-
-function winningMoves(board, color, cells) {
+function scanThreats(board, color, cells, deadline = Infinity) {
   const wins = [];
+  const openFours = [];
+  const fours = [];
   for (const cell of cells) {
-    const analysis = analyzePlacement(board, cell.x, cell.y, color);
-    if (analysis.ok && analysis.win) wins.push(cell);
+    if (Date.now() >= deadline) break;
+    const threat = moveThreat(board, cell.x, cell.y, color);
+    if (!threat) continue;
+    if (threat.win) wins.push(cell);
+    else if (threat.openFour) openFours.push(cell);
+    else if (threat.four) fours.push(cell);
   }
-  return wins;
+  return { wins, openFours, fours };
 }
 
-function generateCandidates(board, color, limit) {
-  const cells = neighborhood(board);
-  const scored = [];
-  for (const cell of cells) {
-    if (!isLegal(board, cell.x, cell.y, color)) continue;
-    scored.push({ x: cell.x, y: cell.y, score: pointScore(board, cell.x, cell.y, color) });
+/**
+ * Point score used for candidate ordering and shallow evaluation.
+ */
+export function pointScore(board, x, y, color) {
+  color = normalizeColor(color);
+  if (!color || !inBounds(x, y) || board[index(x, y)] !== EMPTY) return NEG_INF;
+  const i = index(x, y);
+  const analysis = analyzePlacement(board, x, y, color);
+  if (!analysis.ok || analysis.forbidden) return NEG_INF;
+
+  let own = analysis.win ? WIN_SCORE : 0;
+  board[i] = color;
+  try {
+    for (const [dx, dy] of DIRECTIONS) own += scoreText(lineString(board, x, y, dx, dy, color));
+  } finally {
+    board[i] = EMPTY;
   }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
+
+  const opp = otherColor(color);
+  let defense = 0;
+  let opponentCanPlay = true;
+  if (opp === BLACK) {
+    const opponentAnalysis = analyzePlacement(board, x, y, BLACK);
+    if (!opponentAnalysis.ok || opponentAnalysis.forbidden) opponentCanPlay = false;
+    else if (opponentAnalysis.win) defense += WIN_SCORE;
+  }
+
+  if (opponentCanPlay) {
+    board[i] = opp;
+    try {
+      for (const [dx, dy] of DIRECTIONS) defense += scoreText(lineString(board, x, y, dx, dy, opp));
+      if (findWinAt(board, x, y, opp)) defense += WIN_SCORE;
+    } finally {
+      board[i] = EMPTY;
+    }
+  }
+
+  const center = 14 - (Math.abs(x - 7) + Math.abs(y - 7));
+  return own * 1.05 + defense * 1.15 + center * 2;
 }
 
 function evaluateBoard(board, color) {
   const opp = otherColor(color);
   let score = 0;
-
-  const countWindow = (x, y, dx, dy) => {
-    let own = 0;
-    let other = 0;
-    for (let k = 0; k < 5; k += 1) {
-      const value = board[index(x + k * dx, y + k * dy)];
-      if (value === color) own += 1;
-      else if (value === opp) other += 1;
-    }
-    if (own > 0 && other > 0) return;
-    if (own > 0) score += BOARD_TABLE[own];
-    else if (other > 0) score -= BOARD_TABLE[other] * 1.15;
-  };
-
-  for (let y = 0; y < BOARD_SIZE; y += 1) {
-    for (let x = 0; x <= BOARD_SIZE - 5; x += 1) countWindow(x, y, 1, 0);
+  for (const line of LINES) {
+    score += scoreText(lineText(board, line, color));
+    score -= scoreText(lineText(board, line, opp)) * 1.15;
   }
-  for (let x = 0; x < BOARD_SIZE; x += 1) {
-    for (let y = 0; y <= BOARD_SIZE - 5; y += 1) countWindow(x, y, 0, 1);
-  }
-  for (let y = 0; y <= BOARD_SIZE - 5; y += 1) {
-    for (let x = 0; x <= BOARD_SIZE - 5; x += 1) countWindow(x, y, 1, 1);
-  }
-  for (let y = 4; y < BOARD_SIZE; y += 1) {
-    for (let x = 0; x <= BOARD_SIZE - 5; x += 1) countWindow(x, y, 1, -1);
-  }
-
   return score;
+}
+
+function generateCandidates(board, color, limit, deadline = Infinity) {
+  const cells = neighborhood(board);
+  const scored = [];
+  for (const cell of cells) {
+    if (Date.now() >= deadline) break;
+    const score = pointScore(board, cell.x, cell.y, color);
+    if (score === NEG_INF) continue;
+    scored.push({ x: cell.x, y: cell.y, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit);
+}
+
+function pickBestPoint(board, color, points, deadline = Infinity) {
+  let best = null;
+  let bestScore = NEG_INF;
+  for (const point of points) {
+    if (Date.now() >= deadline) break;
+    const score = pointScore(board, point.x, point.y, color);
+    if (score > bestScore) {
+      bestScore = score;
+      best = point;
+    }
+  }
+  return best;
+}
+
+function fallbackLegalMove(board, color, cells) {
+  for (const cell of cells) {
+    if (isLegal(board, cell.x, cell.y, color)) return { x: cell.x, y: cell.y };
+  }
+  return null;
+}
+
+/**
+ * Block a threat. If there are several candidate blocks, prefer the one that
+ * leaves the fewest opponent follow-up threats.
+ */
+function chooseBlock(board, color, points, opponent, deadline = Infinity) {
+  let best = null;
+  let bestScore = NEG_INF;
+  const multiple = points.length > 1;
+
+  for (const point of points) {
+    if (Date.now() >= deadline) break;
+    if (!isLegal(board, point.x, point.y, color)) continue;
+    const i = index(point.x, point.y);
+
+    let remaining = 0;
+    if (multiple) {
+      board[i] = color;
+      const after = scanThreats(board, opponent, neighborhood(board), deadline);
+      remaining = after.wins.length * 2 + after.openFours.length;
+      board[i] = EMPTY;
+    }
+
+    const score = -remaining * 1_000_000_000 + pointScore(board, point.x, point.y, color);
+    if (score > bestScore) {
+      bestScore = score;
+      best = point;
+    }
+  }
+
+  return best;
 }
 
 function search(board, color, depth, alpha, beta, deadline) {
   if (depth <= 0 || Date.now() >= deadline) return evaluateBoard(board, color);
 
-  const candidates = generateCandidates(board, color, depth >= 2 ? 9 : 7);
+  const candidates = generateCandidates(board, color, depth >= 3 ? 9 : 7, deadline);
   if (candidates.length === 0) return evaluateBoard(board, color);
 
   let best = NEG_INF;
@@ -221,16 +362,17 @@ function search(board, color, depth, alpha, beta, deadline) {
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
   }
+
   return best === NEG_INF ? evaluateBoard(board, color) : best;
 }
 
 function budgetFor(difficulty) {
-  if (difficulty === 'easy') return 25;
-  if (difficulty === 'hard') return 150;
-  return 70;
+  if (difficulty === 'easy') return 40;
+  if (difficulty === 'hard') return 260;
+  return 140;
 }
 
-function searchDepthFor(difficulty) {
+function depthFor(difficulty) {
   if (difficulty === 'easy') return 0;
   if (difficulty === 'hard') return 3;
   return 2;
@@ -240,38 +382,41 @@ function searchDepthFor(difficulty) {
  * Choose a move for `color`. Returns {x, y} or null when the board is full.
  */
 export function chooseMove(board, color, options = {}) {
+  const colorNumber = normalizeColor(color);
+  if (!colorNumber) return null;
+  return chooseMoveInternal(board, colorNumber, options);
+}
+
+function chooseMoveInternal(board, color, options = {}) {
   const difficulty = options.difficulty || 'normal';
-  const deadline = Date.now() + budgetFor(difficulty);
+  const deadline = Date.now() + (options.timeBudgetMs || budgetFor(difficulty));
   const cells = neighborhood(board);
   if (cells.length === 0) return null;
 
-  // Immediate win always takes priority.
-  const wins = winningMoves(board, color, cells);
-  if (wins.length > 0) {
-    return { x: wins[0].x, y: wins[0].y };
+  const aiThreats = scanThreats(board, color, cells, deadline);
+  if (aiThreats.wins.length > 0) {
+    return pickBestPoint(board, color, aiThreats.wins, deadline) || aiThreats.wins[0];
   }
 
-  // Block an immediate loss.
   const opp = otherColor(color);
-  const opponentWins = winningMoves(board, opp, cells);
-  if (opponentWins.length > 0) {
-    let bestBlock = null;
-    let bestBlockScore = -Infinity;
-    for (const cell of opponentWins) {
-      if (!isLegal(board, cell.x, cell.y, color)) continue;
-      const score = pointScore(board, cell.x, cell.y, color);
-      if (score > bestBlockScore) {
-        bestBlockScore = score;
-        bestBlock = cell;
-      }
-    }
-    if (bestBlock) return { x: bestBlock.x, y: bestBlock.y };
+  const opponentThreats = scanThreats(board, opp, cells, deadline);
+  if (opponentThreats.wins.length > 0) {
+    return chooseBlock(board, color, opponentThreats.wins, opp, deadline) || fallbackLegalMove(board, color, cells);
   }
 
-  const candidates = generateCandidates(board, color, 20);
-  if (candidates.length === 0) return null;
+  if (aiThreats.openFours.length > 0) {
+    return pickBestPoint(board, color, aiThreats.openFours, deadline) || fallbackLegalMove(board, color, cells);
+  }
 
-  const depth = searchDepthFor(difficulty);
+  if (opponentThreats.openFours.length > 0) {
+    const block = chooseBlock(board, color, opponentThreats.openFours, opp, deadline);
+    if (block) return block;
+  }
+
+  const candidates = generateCandidates(board, color, 24, deadline);
+  if (candidates.length === 0) return fallbackLegalMove(board, color, cells);
+
+  const depth = depthFor(difficulty);
   let best = null;
   let bestScore = NEG_INF;
   const ranked = [];
@@ -283,8 +428,6 @@ export function chooseMove(board, color, options = {}) {
     let value;
     if (findWinAt(board, candidate.x, candidate.y, color)) {
       value = WIN_SCORE;
-    } else if (depth === 0) {
-      value = candidate.score + (Math.random() * 200);
     } else {
       value = -search(board, opp, depth, NEG_INF, POS_INF, deadline);
       value += Math.min(candidate.score, 2_000_000) * 0.0001;
@@ -297,11 +440,11 @@ export function chooseMove(board, color, options = {}) {
     }
   }
 
-  if (!best) return null;
+  if (!best) return fallbackLegalMove(board, color, cells);
 
   if (difficulty === 'easy' && ranked.length > 1) {
     ranked.sort((a, b) => b.value - a.value);
-    const pool = ranked.slice(0, Math.min(4, ranked.length));
+    const pool = ranked.slice(0, Math.min(3, ranked.length));
     const pick = pool[Math.floor(Math.random() * pool.length)];
     return { x: pick.x, y: pick.y };
   }
@@ -312,4 +455,5 @@ export function chooseMove(board, color, options = {}) {
 export const AI_META = Object.freeze({
   winScore: WIN_SCORE,
   budget: budgetFor,
+  depth: depthFor,
 });

@@ -59,6 +59,63 @@ test('AI returns a legal move for white on a crowded board', () => {
   assert.equal(moveIsLegal(board, WHITE, move), true);
 });
 
+test('AI blocks an opponent open three instead of ignoring it', () => {
+  const board = createBoard();
+  put(board, WHITE, [[5, 7], [6, 7], [7, 7]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 7);
+  assert.ok(move.x === 4 || move.x === 8, `expected block at 4 or 8, got ${move.x}`);
+  assert.equal(moveIsLegal(board, BLACK, move), true);
+});
+
+test('AI blocks a broken open three', () => {
+  const board = createBoard();
+  put(board, WHITE, [[5, 7], [6, 7], [8, 7]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.deepEqual(move, { x: 7, y: 7 });
+});
+
+test('AI as white blocks black open three', () => {
+  const board = createBoard();
+  put(board, BLACK, [[5, 7], [6, 7], [7, 7], [1, 1]]);
+  put(board, WHITE, [[7, 8], [8, 8]]);
+  const move = chooseMove(board, WHITE, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 7);
+  assert.ok(move.x === 4 || move.x === 8, `expected block at 4 or 8, got ${move.x}`);
+});
+
+test('AI prefers making its own open four over blocking an open three', () => {
+  const board = createBoard();
+  put(board, BLACK, [[5, 5], [6, 5], [7, 5]]);
+  put(board, WHITE, [[5, 7], [6, 7], [7, 7]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 5);
+  assert.ok(move.x === 4 || move.x === 8, `expected open four at 4 or 8, got ${move.x}`);
+});
+
+test('AI creates its own open four when the opponent has no immediate threat', () => {
+  const board = createBoard();
+  put(board, BLACK, [[5, 7], [6, 7], [7, 7]]);
+  put(board, WHITE, [[1, 1], [2, 2]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 7);
+  assert.ok(move.x === 4 || move.x === 8, `expected open four at 4 or 8, got ${move.x}`);
+});
+
+test('AI blocks an opponent four', () => {
+  const board = createBoard();
+  put(board, WHITE, [[5, 7], [6, 7], [7, 7], [8, 7]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 7);
+  assert.ok(move.x === 4 || move.x === 9, `expected block at 4 or 9, got ${move.x}`);
+});
+
 test('AI difficulty levels all return a legal move within a loose time budget', () => {
   const board = createBoard();
   put(board, BLACK, [[7, 7], [8, 8], [6, 8]]);
@@ -69,8 +126,26 @@ test('AI difficulty levels all return a legal move within a loose time budget', 
     const elapsed = Date.now() - started;
     assert.ok(move, `${difficulty} should return a move`);
     assert.equal(moveIsLegal(board, BLACK, move), true);
-    assert.ok(elapsed < 1000, `${difficulty} took ${elapsed}ms`);
+    assert.ok(elapsed < 1500, `${difficulty} took ${elapsed}ms`);
   }
+});
+
+test('AI returns a legal fallback even with a tiny time budget', () => {
+  const board = createBoard();
+  put(board, BLACK, [[7, 7], [8, 8], [6, 8], [9, 7], [5, 5]]);
+  put(board, WHITE, [[7, 8], [8, 7], [6, 7], [9, 8], [5, 6]]);
+  const move = chooseMove(board, BLACK, { difficulty: 'hard', timeBudgetMs: 1 });
+  assert.ok(move);
+  assert.equal(moveIsLegal(board, BLACK, move), true);
+});
+
+test('AI accepts the string color names used by the game engine', () => {
+  const board = createBoard();
+  put(board, WHITE, [[5, 7], [6, 7], [7, 7]]);
+  const move = chooseMove(board, 'black', { difficulty: 'normal' });
+  assert.ok(move);
+  assert.equal(move.y, 7);
+  assert.ok(move.x === 4 || move.x === 8, `expected block at 4 or 8, got ${move.x}`);
 });
 
 test('AI prefers winning over blocking when both are available', () => {

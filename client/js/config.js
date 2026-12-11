@@ -1,4 +1,4 @@
-export const CLIENT_VERSION = '1.3.1';
+export const CLIENT_VERSION = '1.4.0';
 export const SUPPORTED_LEVEL = 'L3';
 
 export const STORAGE = Object.freeze({

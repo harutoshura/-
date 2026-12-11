@@ -78,9 +78,9 @@ export function getTimeControl(id) {
 }
 
 export const AI_DIFFICULTIES = Object.freeze([
-  Object.freeze({ id: 'easy', label: '简单', description: '贪心一手，偶尔失误' }),
-  Object.freeze({ id: 'normal', label: '普通', description: '会抓五连、挡四、做双威胁' }),
-  Object.freeze({ id: 'hard', label: '困难', description: '更深搜索，更会算杀' }),
+  Object.freeze({ id: 'easy', label: '简单', description: '会挡五连/活三，搜索较浅' }),
+  Object.freeze({ id: 'normal', label: '普通', description: '会抓五连、挡四、挡活三、做双威胁' }),
+  Object.freeze({ id: 'hard', label: '困难', description: '更深搜索，优先处理强制威胁' }),
 ]);
 
 export const DEFAULT_AI_DIFFICULTY = 'normal';

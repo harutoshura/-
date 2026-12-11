@@ -7,7 +7,7 @@ export const ROOT_DIR = path.resolve(here, '..');
 export const CLIENT_DIR = path.join(ROOT_DIR, 'client');
 export const SHARED_DIR = path.join(ROOT_DIR, 'shared');
 
-export const SERVER_VERSION = '1.3.1';
+export const SERVER_VERSION = '1.4.0';
 export const SERVER_NAME = 'gomoku-l3-http';
 export const PORT = Number(process.env.PORT || 8080);
 export const HOST = process.env.HOST || '0.0.0.0';
