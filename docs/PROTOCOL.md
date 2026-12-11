@@ -22,7 +22,7 @@
 ```json
 {
   "nickname": "棋友1234",
-  "clientVersion": "1.4.0",
+  "clientVersion": "1.4.1",
   "supportedLevel": "L3"
 }
 ```

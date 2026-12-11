@@ -31,7 +31,7 @@ class Client {
     const res = await fetch(`${BASE}/api/hello`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ nickname: this.name, clientVersion: '1.4.0' }),
+      body: JSON.stringify({ nickname: this.name, clientVersion: '1.4.1' }),
     });
     const body = await res.json();
     assert.equal(res.status, 200, JSON.stringify(body));

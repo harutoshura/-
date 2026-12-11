@@ -11,7 +11,7 @@ export function randomId(bytes = 9) {
 }
 
 export class Session {
-  constructor({ nickname, clientVersion = '1.4.0' }) {
+  constructor({ nickname, clientVersion = '1.4.1' }) {
     this.id = randomId(9);
     this.token = randomToken(24);
     this.nickname = nickname;

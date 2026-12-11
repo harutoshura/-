@@ -559,16 +559,18 @@
   background: var(--panel-2);
 }
 
-.player-bar.opponent .avatar {
+.player-bar .avatar[data-color="black"] {
   color: var(--text);
   background: radial-gradient(circle at 32% 26%, #5a534a, var(--stone-black) 65%);
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.player-bar.me .avatar {
+.player-bar .avatar[data-color="white"] {
   color: #3d2d1d;
   background: radial-gradient(circle at 32% 26%, #fff, var(--stone-white) 48%, var(--stone-white-2));
-  border-color: rgba(80, 50, 20, 0.2);
+  border-color: rgba(80, 50, 20, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .player-meta {
