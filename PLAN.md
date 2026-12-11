@@ -355,6 +355,7 @@ AI 不在 `client.md` 的 L0–L3 矩阵中，本方案作为增强能力加入�
 ├─ tests/
 │  ├─ rules.test.js         # 五连/长连/四四/三三/五连优先/盘端
 │  ├─ clock.test.js         # 主时→读秒→超时（注入假时钟）
+│  ├─ client-clock.test.js  # 客户端读秒平滑、周期扣次、终局冻结
 │  ├─ game.test.js          # 悔棋/和棋/再来一局/棋谱
 │  ├─ ai.test.js            # 抓五连/挡五连/挡活三/做活四/避禁手/合法着法
 │  └─ integration.test.js   # 两个 HTTP 会话完整对局、房间、旁观、重连、人机

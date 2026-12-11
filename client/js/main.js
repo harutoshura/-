@@ -224,7 +224,7 @@ function negotiationFromGame(game) {
 function syncGameToBoard(game) {
   const settings = store.get().settings;
   board.applySnapshot(game, { showForbidden: settings.forbiddenHints, spectator: !game.myColor });
-  clock.sync(game.clocks, game.timeControl);
+  clock.sync(game.clocks, game.timeControl, { running: game.status === 'playing' });
   boardView.setData({
     grid: board.grid,
     moves: board.moves,
@@ -411,7 +411,7 @@ function handleGameState(data) {
 function handleGameMove(data) {
   const current = store.get();
   const game = current.game;
-  if (!game || !data?.move) return;
+  if (!game || game.status !== 'playing' || !data?.move) return;
   if (Number(data.seq) <= Number(game.seq || 0)) return;
   const moves = [...(game.moves || []), data.move];
   const next = {
@@ -424,7 +424,7 @@ function handleGameMove(data) {
   };
   board.applyMove(data.move, data.turn);
   next.board = Array.from(board.grid);
-  clock.sync(data.clocks, game.timeControl);
+  clock.sync(data.clocks, game.timeControl, { running: true });
   store.set({ game: next, pendingAction: null });
   refreshBoardData(next, { animateMove: data.move });
   sfx.place(data.move.color);
@@ -437,10 +437,10 @@ function handleGameMove(data) {
 
 function handleGameClock(data) {
   const game = store.get().game;
-  if (!game || !data?.clocks) return;
+  if (!game || game.status !== 'playing' || !data?.clocks) return;
   const next = { ...game, clocks: data.clocks, turn: data.turn || game.turn };
   store.set({ game: next });
-  clock.sync(data.clocks, game.timeControl);
+  clock.sync(data.clocks, game.timeControl, { running: true });
   views.render();
 }
 
