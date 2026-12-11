@@ -140,7 +140,7 @@ export class ReplayController {
     const white = record.players?.white?.nickname || '白方';
     const winner = record.result?.winner;
     const result = record.result?.status === 'draw' ? '0' : winner === 'black' ? 'B+' : winner === 'white' ? 'W+' : '?';
-    let sgf = `(;GM[4]FF[4]SZ[15]CA[UTF-8]AP[GomokuL3:1.3.0]PB[${escapeSgf(black)}]PW[${escapeSgf(white)}]RE[${result}]`;
+    let sgf = `(;GM[4]FF[4]SZ[15]CA[UTF-8]AP[GomokuL3:1.3.1]PB[${escapeSgf(black)}]PW[${escapeSgf(white)}]RE[${result}]`;
     for (const move of record.moves || []) {
       sgf += `;${move.color === 'black' ? 'B' : 'W'}[${toSgfCoord(move.x, move.y)}]`;
     }

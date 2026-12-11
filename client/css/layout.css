@@ -970,6 +970,12 @@
   pointer-events: none;
 }
 
+/* Board overlays opt in when visible; dialogs/boot are interactive as soon as they are shown. */
+.modal-root:not(.hidden),
+.boot-overlay:not(.hidden) {
+  pointer-events: auto;
+}
+
 .board-overlay {
   position: absolute;
   inset: 0;
